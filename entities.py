@@ -1,6 +1,7 @@
 """Implement the Skyfall objects here. See SPEC.md for the full contract."""
 
 import math
+import random
 
 import pygame
 
@@ -46,19 +47,15 @@ class HomeBase:
         raise NotImplementedError
 
     def take_hit(self, damage):
-        # TODO — Calculate how much damage remains after armor. A positive
-        # hit always deals at least 1 HP, even when armor exceeds damage.
-        # Keep health from falling below zero.
-        raise NotImplementedError
+        if damage <= 0:
+            return
+        self._health = max(0, self._health - max(1, damage - self._armor))
 
     def repair(self):
-        # TODO — Restore BASE_REPAIR_AMOUNT HP using constants.py. A base
-        # near full health can only regain the points it is missing.
-        raise NotImplementedError
+        self._health = min(config.BASE_MAX_HEALTH, self._health + config.BASE_REPAIR_AMOUNT)
 
     def upgrade_armor(self):
-        # TODO — Increase armor by one. The game loop handles the purchase.
-        raise NotImplementedError
+        self._armor += 1
 
 class Projectile(VisualObject):
     pass
@@ -71,8 +68,8 @@ class Laser(Projectile):
 
     def update(self, dt):
         # TODO — Move the laser upward by its speed times dt. Which
-        # direction does y change? Round into the rect after moving.
-        raise NotImplementedError
+        self._y -= config.LASER_SPEED * dt
+        self.rect.y = round(self._y)
 
     def draw(self, surface):
         pygame.draw.rect(surface, "#9dfdee", self.rect, border_radius=2)
@@ -88,8 +85,8 @@ class EnemyShot(Projectile):
 
     def update(self, dt):
         # TODO — Advance the precise position by velocity * dt and update
-        # the rectangle's center. Keep the original aim after launch.
-        raise NotImplementedError
+        self._position += self._velocity * dt
+        self.rect.center = (round(self._position.x), round(self._position.y))
 
     def draw(self, surface):
         color = "#ffbe68" if self.targets_base else "#ff6991"
@@ -110,18 +107,22 @@ class Player(KillableEntity):
         raise NotImplementedError
 
     def move(self, direction, dt, arena):
-        # TODO — Advance the recovery timer even if direction is (0, 0).
-        # Scale movement by speed * dt. A diagonal has a longer direction
-        # vector than a straight move, so normalize diagonals. Keep the
-        # whole ship inside arena. Keep fractional coordinates between
-        # updates and round only when copying them into the rectangle.
-        raise NotImplementedError
+        self._recovery = max(0.0, self._recovery - dt)
+        dx, dy = direction
+        if dx or dy:
+            length = math.hypot(dx, dy)
+            step = self.speed * dt / length
+            self._x += dx * step
+            self._y += dy * step
+        self._x = min(max(self._x, arena.left), arena.right - self.rect.width)
+        self._y = min(max(self._y, arena.top), arena.bottom - self.rect.height)
+        self.rect.topleft = (round(self._x), round(self._y))
 
     def take_hit(self, damage=1):
-        # TODO — Ignore a hit if the recovery timer is still running.
-        # Otherwise subtract damage without going below zero and start
-        # the recovery interval from constants.py.
-        raise NotImplementedError
+        if self._recovery > 0:
+            return
+        self._health = max(0, self._health - damage)
+        self._recovery = config.PLAYER_HIT_COOLDOWN
 
     def draw(self, surface):
         x, y = self.rect.midtop
@@ -134,29 +135,29 @@ class Player(KillableEntity):
         pygame.draw.circle(surface, "#17556d", self.rect.center, 5)
 
 class EnemyShip(KillableEntity):
-    pass
+    def __init__(self, x, speed, wave=1):
+        rect = pygame.Rect(0, 0, self.SIZE, self.SIZE)
+        rect.midbottom = (x, 0)
+        super().__init__(rect)
+        self._speed = speed
+        self._y = float(rect.y)
+        self._max_health = self.HIT_POINTS + self.HEALTH_GROWTH * (wave - 1)
+        self._health = self._max_health
+
+    def take_hit(self, damage):
+        self._health = max(0, self._health - damage)
+        return self._health == 0
+
+    def update(self, dt, arena):
+        # TODO — Move down using the supplied speed and dt. Preserve
+        # fractional movement and keep the drawing rectangle in sync.
+        raise NotImplementedError
 
 class LightEnemy(EnemyShip):
     # TODO — Supply the light ship's required class attributes (SIZE,
     # BASE_SPEED, XP_REWARD, UPGRADE_REWARD, BASE_DAMAGE) from constants.py.
     # The shared methods below are candidates for a parent you design.
     # Move them there if other enemies should inherit the same behavior.
-
-    def __init__(self, x, speed, wave=1):
-        # TODO — Position the ship with its bottom edge at y = 0. Use the
-        # speed supplied by the game. Calculate max_health from starting
-        # HP and growth times wave - 1, then start at that maximum.
-        raise NotImplementedError
-
-    def take_hit(self, damage):
-        # TODO — Decrease current HP, clamp it at zero, and return whether
-        # the enemy is destroyed. The game loop uses the answer to score.
-        raise NotImplementedError
-
-    def update(self, dt, arena):
-        # TODO — Move down using the supplied speed and dt. Preserve
-        # fractional movement and keep the drawing rectangle in sync.
-        raise NotImplementedError
 
     def draw(self, surface):
         _draw_enemy_ship(surface, self.rect, config.LIGHT_COLOR, config.LIGHT_OUTLINE)
@@ -172,11 +173,19 @@ class MediumEnemy(EnemyShip):
         raise NotImplementedError
 
     def update(self, dt, arena):
-        # TODO — Keep the shared downward movement. Add horizontal
-        # movement at the configured sideways speed ratio. Use the
-        # turn-chance formula in SPEC.md to account for dt. At a wall,
-        # keep the whole rectangle inside the arena and turn inward.
-        raise NotImplementedError
+        super().update(dt, arena)
+        turn_chance = 1 - (1 - config.MEDIUM_TURN_CHANCE_PER_FRAME) ** (
+            dt * config.TURN_REFERENCE_FPS)
+        if random.random() < turn_chance:
+            self._direction = -self._direction
+        self._x += self._direction * self._speed * config.MEDIUM_SIDEWAYS_SPEED_RATIO * dt
+        if self._x <= arena.left:
+            self._x = arena.left
+            self._direction = 1
+        elif self._x >= arena.right - self.rect.width:
+            self._x = arena.right - self.rect.width
+            self._direction = -1
+        self.rect.x = round(self._x)
 
     def draw(self, surface):
         _draw_enemy_ship(surface, self.rect, config.MEDIUM_COLOR, config.MEDIUM_OUTLINE)
@@ -190,24 +199,34 @@ class HeavyEnemy(EnemyShip):
         _draw_enemy_ship(surface, self.rect, config.HEAVY_COLOR, config.HEAVY_OUTLINE)
 
 class Boss(EnemyShip):
-    pass
+    def __init__(self, x, speed, wave=1):
+        super().__init__(x, speed, wave)
+        self._x = float(self.rect.x)
+        self._direction = random.choice((-1, 1))
+        self._fire_timer = config.BOSS_FIRST_VOLLEY_DELAY
+
+    def update(self, dt, arena):
+        patrol_top = arena.top + config.BOSS_PATROL_TOP_OFFSET
+        if self._y < patrol_top:
+            self._y = min(patrol_top, self._y + self._speed * dt)
+            self.rect.y = round(self._y)
+            return
+        left = arena.left + config.BOSS_PATROL_SIDE_MARGIN
+        right = arena.right - config.BOSS_PATROL_SIDE_MARGIN - self.rect.width
+        self._x += self._direction * self._speed * dt
+        if self._x <= left:
+            self._x = left
+            self._direction = 1
+        elif self._x >= right:
+            self._x = right
+            self._direction = -1
+        self.rect.x = round(self._x)
+        self._fire_timer -= dt
 
 class MinorBoss(Boss):
     # TODO — Supply the minor boss settings, including PLAYER_DAMAGE.
     # The final boss patrols too. Decide where the shared boss state
     # and behavior belong before implementing these methods.
-
-    def __init__(self, x, speed, wave=1):
-        # TODO — Reuse the enemy setup. Track precise x, a horizontal
-        # direction and time until the first volley. Use constants.py.
-        raise NotImplementedError
-
-    def update(self, dt, arena):
-        # TODO — Descend to the patrol height, then move side to side
-        # and turn at the patrol limits from constants.py. Count down to
-        # the next volley only after entering the patrol area. Reuse
-        # this behavior in both bosses through your chosen design.
-        raise NotImplementedError
 
     def fire(self, player, wave):
         # TODO — Return [] if the next volley is not due. Otherwise
@@ -225,11 +244,15 @@ class FinalBoss(Boss):
     # and use the firing interval and spread angles for this boss.
 
     def fire(self, player, wave):
-        # TODO — Reuse the timing and aiming decisions that the bosses
-        # share. When due, aim at the player and rotate that direction
-        # by each configured angle. Return three player shots and no
-        # torpedoes. pygame.Vector2.rotate() takes degrees.
-        raise NotImplementedError
+        if self._fire_timer > 0:
+            return []
+        self._fire_timer = config.FINAL_BOSS_VOLLEY_INTERVAL
+        origin = pygame.Vector2(self.rect.midbottom)
+        aim = pygame.Vector2(player.rect.center) - origin
+        if aim.length_squared() == 0:
+            aim = pygame.Vector2(0, 1)
+        return [EnemyShot(origin, origin + aim.rotate(angle), config.FINAL_BOSS_PLAYER_DAMAGE)
+                for angle in config.FINAL_BOSS_AIM_OFFSETS]
 
     def draw(self, surface):
         _draw_enemy_ship(surface, self.rect, config.FINAL_BOSS_COLOR, config.FINAL_BOSS_OUTLINE)
@@ -242,9 +265,8 @@ class Explosion(VisualObject):
         raise NotImplementedError
 
     def update(self, dt):
-        # TODO — Advance self._age. Return True while the burst is still
-        # active and False at or beyond the configured lifetime.
-        raise NotImplementedError
+        self._age += dt
+        return self._age < config.EXPLOSION_DURATION
 
     def draw(self, surface):
         progress = min(1, self._age / config.EXPLOSION_DURATION)
