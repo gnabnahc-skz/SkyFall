@@ -60,8 +60,46 @@ class HomeBase:
         # TODO — Increase armor by one. The game loop handles the purchase.
         raise NotImplementedError
 
+class Projectile(VisualObject):
+    pass
 
-class Player:
+class Laser(Projectile):
+    def __init__(self, x, y, damage):
+        # TODO — Make a narrow rectangle with midbottom at (x, y). Save
+        # the damage for this shot and an unrounded vertical position.
+        raise NotImplementedError
+
+    def update(self, dt):
+        # TODO — Move the laser upward by its speed times dt. Which
+        # direction does y change? Round into the rect after moving.
+        raise NotImplementedError
+
+    def draw(self, surface):
+        pygame.draw.rect(surface, "#9dfdee", self.rect, border_radius=2)
+
+class EnemyShot(Projectile):
+    def __init__(self, origin, target, damage, targets_base=False):
+        # TODO — Center the rectangle at origin. Save damage and the
+        # targets_base flag. Use the vector from origin to target to
+        # calculate a velocity. Normalize before multiplying by speed,
+        # so distance to the target does not affect speed. If both points
+        # coincide, aim down. Choose the speed based on targets_base.
+        raise NotImplementedError
+
+    def update(self, dt):
+        # TODO — Advance the precise position by velocity * dt and update
+        # the rectangle's center. Keep the original aim after launch.
+        raise NotImplementedError
+
+    def draw(self, surface):
+        color = "#ffbe68" if self.targets_base else "#ff6991"
+        pygame.draw.ellipse(surface, color, self.rect)
+        pygame.draw.ellipse(surface, "#fff0d8", self.rect.inflate(-4, -4))
+
+class KillableEntity(VisualObject):
+    pass
+
+class Player(KillableEntity):
     def __init__(self, x, y, upgrades):
         # TODO — Create a rectangle with midbottom at (x, y). Use the
         # chosen parent's initializer if it owns rectangle storage.
@@ -95,43 +133,10 @@ class Player:
         pygame.draw.polygon(surface, "#b7fffa", points, 2)
         pygame.draw.circle(surface, "#17556d", self.rect.center, 5)
 
+class EnemyShip(KillableEntity):
+    pass
 
-class Laser:
-    def __init__(self, x, y, damage):
-        # TODO — Make a narrow rectangle with midbottom at (x, y). Save
-        # the damage for this shot and an unrounded vertical position.
-        raise NotImplementedError
-
-    def update(self, dt):
-        # TODO — Move the laser upward by its speed times dt. Which
-        # direction does y change? Round into the rect after moving.
-        raise NotImplementedError
-
-    def draw(self, surface):
-        pygame.draw.rect(surface, "#9dfdee", self.rect, border_radius=2)
-
-
-class EnemyShot:
-    def __init__(self, origin, target, damage, targets_base=False):
-        # TODO — Center the rectangle at origin. Save damage and the
-        # targets_base flag. Use the vector from origin to target to
-        # calculate a velocity. Normalize before multiplying by speed,
-        # so distance to the target does not affect speed. If both points
-        # coincide, aim down. Choose the speed based on targets_base.
-        raise NotImplementedError
-
-    def update(self, dt):
-        # TODO — Advance the precise position by velocity * dt and update
-        # the rectangle's center. Keep the original aim after launch.
-        raise NotImplementedError
-
-    def draw(self, surface):
-        color = "#ffbe68" if self.targets_base else "#ff6991"
-        pygame.draw.ellipse(surface, color, self.rect)
-        pygame.draw.ellipse(surface, "#fff0d8", self.rect.inflate(-4, -4))
-
-
-class LightEnemy:
+class LightEnemy(EnemyShip):
     # TODO — Supply the light ship's required class attributes (SIZE,
     # BASE_SPEED, XP_REWARD, UPGRADE_REWARD, BASE_DAMAGE) from constants.py.
     # The shared methods below are candidates for a parent you design.
@@ -156,8 +161,7 @@ class LightEnemy:
     def draw(self, surface):
         _draw_enemy_ship(surface, self.rect, config.LIGHT_COLOR, config.LIGHT_OUTLINE)
 
-
-class MediumEnemy:
+class MediumEnemy(EnemyShip):
     # TODO — Supply the medium ship's class attributes. Reuse the setup
     # for HP and bounds from whichever parent you choose.
 
@@ -177,8 +181,7 @@ class MediumEnemy:
     def draw(self, surface):
         _draw_enemy_ship(surface, self.rect, config.MEDIUM_COLOR, config.MEDIUM_OUTLINE)
 
-
-class HeavyEnemy:
+class HeavyEnemy(EnemyShip):
     # TODO — Give the heavy ship its own constants and choose a parent
     # that provides its straight descent and health behavior.
     # See if the provided drawing method is the only override it needs.
@@ -186,8 +189,10 @@ class HeavyEnemy:
     def draw(self, surface):
         _draw_enemy_ship(surface, self.rect, config.HEAVY_COLOR, config.HEAVY_OUTLINE)
 
+class Boss(EnemyShip):
+    pass
 
-class MinorBoss:
+class MinorBoss(Boss):
     # TODO — Supply the minor boss settings, including PLAYER_DAMAGE.
     # The final boss patrols too. Decide where the shared boss state
     # and behavior belong before implementing these methods.
@@ -215,8 +220,7 @@ class MinorBoss:
     def draw(self, surface):
         _draw_enemy_ship(surface, self.rect, config.MINOR_BOSS_COLOR, config.MINOR_BOSS_OUTLINE)
 
-
-class FinalBoss:
+class FinalBoss(Boss):
     # TODO — Supply the final boss settings. Reuse the patrol behavior
     # and use the firing interval and spread angles for this boss.
 
@@ -230,8 +234,7 @@ class FinalBoss:
     def draw(self, surface):
         _draw_enemy_ship(surface, self.rect, config.FINAL_BOSS_COLOR, config.FINAL_BOSS_OUTLINE)
 
-
-class Explosion:
+class Explosion(VisualObject):
     def __init__(self, center, size):
         # TODO — Store a square rectangle centered on center and set
         # self._age to zero. The provided draw method uses self._age and
