@@ -58,7 +58,16 @@ class HomeBase:
         self._armor += 1
 
 class Projectile(VisualObject):
-    pass
+    def __init__(self, rect, damage):
+        super().__init__(rect)
+        self.__damage = damage
+
+    @property # damage getter
+    def damage(self):
+        return self.__damage
+
+    def update(self, dt):
+        raise NotImplementedError
 
 class Laser(Projectile):
     def __init__(self, x, y, damage):
@@ -94,7 +103,28 @@ class EnemyShot(Projectile):
         pygame.draw.ellipse(surface, "#fff0d8", self.rect.inflate(-4, -4))
 
 class KillableEntity(VisualObject):
-    pass
+    def __init__(self, max_health, speed, x, y):
+        self.__max_health = max_health
+        self.__speed = speed
+        self.__health = max_health
+        self.__x = x
+        self.__y = y
+
+    @property
+    def max_health(self):
+        return self.__max_health
+
+    @property
+    def speed(self):
+        return self.__speed
+
+    @property
+    def health(self):
+        return self.__health
+
+    def take_hit(self, damage):
+        self.__health = max(0, self.__health - damage)
+
 
 class Player(KillableEntity):
     def __init__(self, x, y, upgrades):
@@ -121,7 +151,7 @@ class Player(KillableEntity):
     def take_hit(self, damage=1):
         if self._recovery > 0:
             return
-        self._health = max(0, self._health - damage)
+        super().take_hit(damage)
         self._recovery = config.PLAYER_HIT_COOLDOWN
 
     def draw(self, surface):
@@ -145,7 +175,7 @@ class EnemyShip(KillableEntity):
         self._health = self._max_health
 
     def take_hit(self, damage):
-        self._health = max(0, self._health - damage)
+        super().take_hit(damage)
         return self._health == 0
 
     def update(self, dt, arena):
@@ -154,6 +184,10 @@ class EnemyShip(KillableEntity):
         raise NotImplementedError
 
 class LightEnemy(EnemyShip):
+    SIZE=config.LIGHT_SIZE
+    HIT_POINTS=config.LIGHT_HIT_POINTS
+    HEALTH_GROWTH=config.LIGHT_HEALTH_GROWTH
+
     # TODO — Supply the light ship's required class attributes (SIZE,
     # BASE_SPEED, XP_REWARD, UPGRADE_REWARD, BASE_DAMAGE) from constants.py.
     # The shared methods below are candidates for a parent you design.
@@ -163,6 +197,10 @@ class LightEnemy(EnemyShip):
         _draw_enemy_ship(surface, self.rect, config.LIGHT_COLOR, config.LIGHT_OUTLINE)
 
 class MediumEnemy(EnemyShip):
+    SIZE=config.MEDIUM_SIZE
+    HIT_POINTS=config.MEDIUM_HIT_POINTS
+    HEALTH_GROWTH=config.MEDIUM_HEALTH_GROWTH
+
     # TODO — Supply the medium ship's class attributes. Reuse the setup
     # for HP and bounds from whichever parent you choose.
 
@@ -170,7 +208,8 @@ class MediumEnemy(EnemyShip):
         # TODO — Set up the shared enemy state through your parent.
         # Then choose an initial direction (-1 left or +1 right) and
         # store a precise horizontal position.
-        raise NotImplementedError
+        super().__init__(x, speed, wave)
+        self.__direction = random.choice((-1, 1))
 
     def update(self, dt, arena):
         super().update(dt, arena)
